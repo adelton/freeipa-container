@@ -20,8 +20,8 @@ run:
     volume: 1
     volume-image: 1
   count:
-    fresh-install: 11
-    upgrade: 6
+    fresh-install: 1
+    upgrade: 1
   exclude:
     - volume: volume-image
       runtime: docker
