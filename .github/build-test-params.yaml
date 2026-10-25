@@ -78,7 +78,7 @@ k8s:
     cri-o: 1
     docker: 1
     containerd: 1
-  count: 9
+  count: 13
   exclude:
     - kubernetes: kubeadm init
       runtime: docker
@@ -86,10 +86,6 @@ k8s:
       runtime: docker
     - kubernetes: k0s
       runtime: docker
-    - runs-on: ubuntu-26.04
-      runtime: cri-o
-    - runs-on: ubuntu-26.04
-      runtime: containerd
 
 push:
   exclude:
