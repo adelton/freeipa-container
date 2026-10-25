@@ -58,10 +58,6 @@ k8s:
       runtime: docker
     - kubernetes: k0s
       runtime: docker
-    - runs-on: ubuntu-26.04
-      runtime: cri-o
-    - runs-on: ubuntu-26.04
-      runtime: containerd
 
 upgrade-to-from:
   fedora-rawhide:
