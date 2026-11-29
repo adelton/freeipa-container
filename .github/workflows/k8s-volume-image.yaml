@@ -21,6 +21,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v6
+      - run: sudo systemctl stop docker containerd && sudo rm -f /var/run/docker.sock /var/run/containerd/containerd.sock
 
       - run: |
           podman volume create vol1
@@ -37,9 +38,7 @@ jobs:
           podman run --rm -v vol2:/data:ro busybox cat /data/uid_map
           podman run --rm -v vol2:/data:ro busybox ls -la /data
 
-      - run: |
-          curl -sSL --fail-with-body https://get.k3s.io \
-            | sh -s - --write-kubeconfig ~/.kube/config --write-kubeconfig-mode 640 --write-kubeconfig-group $( id -g )
+      - uses: ./.github/actions/install-k3s
       - uses: ./.github/actions/wait-for-k8s
 
       - run: |
