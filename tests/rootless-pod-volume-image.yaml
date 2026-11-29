@@ -1,0 +1,23 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: rootless-pod-image-volume
+spec:
+  restartPolicy: Never
+  hostUsers: false
+  containers:
+  - name: show-content
+    image: busybox
+    imagePullPolicy: IfNotPresent
+    securityContext:
+      readOnlyRootFilesystem: true
+    command: [ sh, -c, "ls -l /data ; cat /data/* ; sleep 120" ]
+    volumeMounts:
+    - name: data
+      mountPath: /data
+  volumes:
+  - name: data
+    image:
+      reference: localhost/vol1:vol1
+      pullPolicy: Never
+  terminationGracePeriodSeconds: 0

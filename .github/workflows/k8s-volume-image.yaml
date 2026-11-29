@@ -1,0 +1,56 @@
+name: Test rootless pod with volume image
+
+on:
+  push:
+  workflow_dispatch:
+
+defaults:
+  run:
+    shell: bash --noprofile --norc -euo pipefail {0}
+
+jobs:
+  k8s-volume-image:
+    name: Test rootless pod with volume image
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+
+      - run: |
+          podman volume create vol1
+          podman run --rm -v vol1:/data busybox sh -c 'echo "Hello world" > /data/test'
+          podman run --rm -v vol1:/data busybox chown 99:99 /data/test
+          podman run --rm -v vol1:/data busybox sh -c 'cat /proc/self/uid_map | tee /data/uid_map'
+          podman volume export vol1 > /tmp/vol1.tar
+          podman import /tmp/vol1.tar localhost/vol1:vol1
+          podman save localhost/vol1:vol1 > /tmp/vol1-image.tar
+
+      - run: |
+          podman volume create --driver image --opt image=localhost/vol1:vol1 vol2
+          podman run --rm -v vol2:/data:ro busybox cat /data/test
+          podman run --rm -v vol2:/data:ro busybox cat /data/uid_map
+          podman run --rm -v vol2:/data:ro busybox ls -la /data
+
+      - run: |
+          curl -sSL --fail-with-body https://get.k3s.io \
+            | sh -s - --write-kubeconfig ~/.kube/config --write-kubeconfig-mode 640 --write-kubeconfig-group $( id -g )
+      - uses: ./.github/actions/wait-for-k8s
+
+      - run: |
+          cat /tmp/vol1-image.tar | sudo k3s ctr images import -
+      - run: |
+          kubectl apply -f tests/rootless-pod-volume-image.yaml
+          kubectl wait --for=jsonpath='{.status.phase}'=Running --timeout=30s pod/rootless-pod-image-volume
+      - run: |
+          kubectl logs pod/rootless-pod-image-volume
+      - run: |
+          diff -u <( podman run --rm -v vol2:/data:ro busybox sh -c "ls -l /data ; cat /data/*" ) <( kubectl logs pod/rootless-pod-image-volume )
+
+      - run: |
+          kubectl exec pod/rootless-pod-image-volume -- id | tee /dev/stderr | grep -F 'uid=0(root) gid=0(root) groups=0(root),10(wheel)'
+      - run: |
+          kubectl exec pod/rootless-pod-image-volume -- cat /proc/self/uid_map | tee /dev/stderr | grep '^ *0  *[1-9]'
+
+      - run: |
+          kubectl delete -f tests/rootless-pod-volume-image.yaml
+
