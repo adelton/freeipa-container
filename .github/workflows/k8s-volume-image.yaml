@@ -18,6 +18,10 @@ jobs:
         runs-on:
           - ubuntu-26.04
           - ubuntu-24.04
+        runtime:
+          - default
+          - containerd
+          - cri-o
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v6
@@ -30,7 +34,7 @@ jobs:
           podman run --rm -v vol1:/data busybox sh -c 'cat /proc/self/uid_map | tee /data/uid_map'
           podman volume export vol1 > /tmp/vol1.tar
           podman import /tmp/vol1.tar localhost/vol1:vol1
-          podman save localhost/vol1:vol1 > /tmp/vol1-image.tar
+          podman save --format oci-archive localhost/vol1:vol1 > /tmp/vol1-image.tar
 
       - run: |
           podman volume create --driver image --opt image=localhost/vol1:vol1 vol2
@@ -38,14 +42,27 @@ jobs:
           podman run --rm -v vol2:/data:ro busybox cat /data/uid_map
           podman run --rm -v vol2:/data:ro busybox ls -la /data
 
+      - uses: ./.github/actions/install-containerd-2.4
+        if: matrix.runtime == 'containerd'
+      - uses: ./.github/actions/install-crio
+        if: matrix.runtime == 'cri-o'
+        env:
+          CRIO_VERSION: v1.37
+
       - uses: ./.github/actions/install-k3s
       - uses: ./.github/actions/wait-for-k8s
 
-      - run: |
-          cat /tmp/vol1-image.tar | sudo k3s ctr images import -
+      - run: cat /tmp/vol1-image.tar | sudo k3s ctr images import -
+        if: matrix.runtime == 'default'
+      - run: cat /tmp/vol1-image.tar | sudo ctr -n k8s.io images import -
+        if: matrix.runtime == 'containerd'
+      - run: sudo skopeo copy oci-archive:/tmp/vol1-image.tar containers-storage:localhost/vol1:vol1
+        if: matrix.runtime == 'cri-o'
+
       - run: |
           kubectl apply -f tests/rootless-pod-volume-image.yaml
-          kubectl wait --for=jsonpath='{.status.phase}'=Running --timeout=30s pod/rootless-pod-image-volume
+          kubectl wait --for=jsonpath='{.status.phase}'=Running --timeout=30s pod/rootless-pod-image-volume \
+            || kubectl describe pod/rootless-pod-image-volume
       - run: |
           kubectl logs pod/rootless-pod-image-volume
       - run: |
