@@ -78,6 +78,15 @@ k8s:
     cri-o: 1
     docker: 1
     containerd: 1
+  upgrade-to-from:
+    fedora-rawhide:
+      - ""
+      - fedora-45-4.13.4
+      - fedora-44-4.13.1
+    fedora-45:
+      - ""
+      - fedora-45-4.13.4
+      - fedora-44-4.13.1
   count: 9
   exclude:
     - kubernetes: kubeadm init
