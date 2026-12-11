@@ -1,0 +1,58 @@
+name: Install and start Kind
+runs:
+  using: composite
+  steps:
+    - uses: ./.github/actions/install-docker-rootless
+    - run: |
+        sudo curl -sSLfo /usr/local/bin/kind "https://github.com/kubernetes-sigs/kind/releases/latest/download/kind-linux-$(dpkg --print-architecture)"
+        sudo chmod +x /usr/local/bin/kind
+        kind version
+        sudo mkdir /var/local-path-provisioner
+        sudo kind create cluster --config tests/kind-config.yaml
+        # workaround issue 3436
+        docker exec kind-control-plane sh -c 'mkdir -p /mnt/sysfs && mount -t sysfs none /mnt/sysfs'
+        docker cp kind-control-plane:/usr/bin/kubectl /usr/local/bin/kubectl
+        mkdir ~/.kube
+        sudo kind get kubeconfig > ~/.kube/config
+      shell: bash -euxo pipefail {0}
+    - uses: ./.github/actions/wait-for-k8s
+    - run: |
+        PODMAN_IP=$( docker inspect kind-control-plane -f '{{.NetworkSettings.Networks.kind.IPAddress}}' )
+        SERVICE_SUBNET=$( kubectl -n kube-system get cm kubeadm-config -o jsonpath='{.data.ClusterConfiguration}' | yq -r '.networking.serviceSubnet' )
+        sudo ip route add "$SERVICE_SUBNET" via "$PODMAN_IP"
+        INTERFACE=$( docker network inspect kind -f '{{.NetworkInterface}}' )
+        sudo resolvectl dns "$INTERFACE" $( kubectl get -n kube-system service/kube-dns -o 'jsonpath={.spec.clusterIP}' )
+        sudo resolvectl domain "$INTERFACE" cluster.local
+
+        kubectl apply -f tests/freeipa-coredns-custom.yaml
+        if kubectl get configmap -n kube-system coredns -o yaml | grep -F 'import /etc/coredns/custom/*.server' ; then
+            echo "The default coredns configuration has changed." >&2
+            exit 1
+        else
+            ( kubectl get configmap -n kube-system coredns -o=jsonpath='{.data.Corefile}' ;
+                kubectl get configmap -n kube-system coredns-custom -o=jsonpath="{.data['freeipa\.server']}" ) \
+            | kubectl create --dry-run=client -n kube-system configmap coredns --from-file=Corefile=/dev/stdin -o yaml \
+            | kubectl apply -n kube-system -f -
+        fi
+        ( for i in $( seq 10 ) ; do dig +short kubernetes.default.svc.cluster.local | grep . && exit ; set +x ; sleep 5 ; done ; false )
+
+        exit
+
+        set +e
+
+        sudo --version | head -1
+        sudo sudo -V | sed -n '/Environment variables to preserve/,/^$/p'
+        type sudo
+
+        grep -n pam_env /etc/pam.d/sudo
+        grep -n XDG_RUNTIME_DIR /etc/environment
+        sudo sed -i '/^XDG_RUNTIME_DIR=/d' /etc/environment
+        sudo env | grep XDG_RUNTIME_DIR
+
+        sudo -l | grep -iE 'env_reset|env_keep|env_delete'
+        sudo grep -rhE 'Defaults' /etc/sudoers /etc/sudoers.d/
+
+        sudo env | grep XDG_RUNTIME_DIR
+        ls -ld /run/user/1001 /run/user/1001/crun
+        ls -la /run/user/1001/crun | head
+      shell: bash -euxo pipefail {0}

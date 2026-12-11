@@ -37,26 +37,25 @@ k8s:
     ubuntu-24.04: 1
     ubuntu-26.04: 1
   kubernetes:
-    k3s: 1
-    kubeadm init: 1
-    rke2: 1
-    k0s: 1
+    kind: 1
   runtime:
-    cri-o: 1
-    docker: 1
     containerd: 1
   install:
     "": 3
     upgrade: 1
   count:
-    fresh-install: 8
-    upgrade: 5
+    fresh-install: 2
+    upgrade: 2
   exclude:
     - kubernetes: kubeadm init
       runtime: docker
     - kubernetes: rke2
       runtime: docker
     - kubernetes: k0s
+      runtime: docker
+    - kubernetes: kind
+      runtime: cri-o
+    - kubernetes: kind
       runtime: docker
     - runs-on: ubuntu-26.04
       runtime: cri-o

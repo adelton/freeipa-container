@@ -377,9 +377,9 @@ jobs:
       - run: sudo systemctl stop docker && sudo rm -f /var/run/docker.sock
         if: matrix.runtime != 'docker'
       - uses: ./.github/actions/install-containerd-2.4
-        if: matrix.runtime == 'containerd' && matrix.kubernetes != 'k3s'
+        if: matrix.runtime == 'containerd' && matrix.kubernetes != 'k3s' && matrix.kubernetes != 'kind'
       - run: sudo systemctl stop containerd
-        if: matrix.runtime == 'containerd' && matrix.kubernetes == 'k3s'
+        if: matrix.runtime == 'containerd' && (matrix.kubernetes == 'k3s' || matrix.kubernetes == 'kind')
       - uses: ./.github/actions/install-k8s
         env:
           KUBERNETES_VERSION: v1.37
@@ -390,6 +390,8 @@ jobs:
         if: matrix.kubernetes == 'rke2'
       - uses: ./.github/actions/install-k0s
         if: matrix.kubernetes == 'k0s'
+      - uses: ./.github/actions/install-kind
+        if: matrix.kubernetes == 'kind'
       - id: determine-yq-patch-script
         run: echo "YQ_PATCH_SCRIPT=tests/freeipa-k8s.yaml.$RUNTIME.yq" | tee -a $GITHUB_ENV
         env:
@@ -415,10 +417,13 @@ jobs:
         if: matrix.runtime == 'docker'
       - name: Load image to containerd
         run: gunzip < "freeipa-server-$OS-$ARCH.tar.gz" | sudo ctr -n k8s.io images import -
-        if: matrix.runtime == 'containerd' && matrix.kubernetes != 'k3s'
+        if: matrix.runtime == 'containerd' && matrix.kubernetes != 'k3s' && matrix.kubernetes != 'kind'
       - name: Load image to containerd in K3s
         run: gunzip < "freeipa-server-$OS-$ARCH.tar.gz" | sudo k3s ctr images import -
         if: matrix.runtime == 'containerd' && matrix.kubernetes == 'k3s'
+      - name: Load image to containerd in Kind
+        run: gunzip < "freeipa-server-$OS-$ARCH.tar.gz" | sudo kind load image-archive /dev/stdin
+        if: matrix.runtime == 'containerd' && matrix.kubernetes == 'kind'
       - wait: determine-yq-patch-script
       - name: Populate the volume by quay.io/freeipa/freeipa-server:data-${{ env.DATA_FROM }}
         run: |
