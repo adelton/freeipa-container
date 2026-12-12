@@ -104,6 +104,13 @@ function run_ipa_container() {
 			:
 		fi
 		OPTS+=( --sysctl net.ipv6.conf.all.disable_ipv6=0 )
+	else
+		OPTS+=( --sdnotify=container )
+		export NOTIFY_SOCKET=/tmp/host-notify.sock
+		rm -f "$NOTIFY_SOCKET"
+		( socat -u UNIX-RECV:"$NOTIFY_SOCKET" - || true ) &
+		echo 'Hello world.' | $docker secret create secret1 - || :
+		OPTS+=( --secret=secret1,target=/run/secrets-other/secret1 )
 	fi
 	if [ -n "$seccomp" ] ; then
 		OPTS+=( --security-opt "seccomp=$seccomp" )

@@ -318,6 +318,7 @@ jobs:
         run: gunzip < "freeipa-server-$OS-$ARCH.tar.gz" | $runtime load
         background: true
       - wait-all:
+      - run: sudo apt update && sudo apt install -y socat
       - name: Run master and replica
         run: docker="$runtime" tests/run-master-and-replica.sh "localhost/freeipa-server:$OS"
         env:
